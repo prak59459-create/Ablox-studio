@@ -97,8 +97,15 @@ enum SurfaceTextures {
         return texture
     }
 
+    /// Patterns are laid out on a 128-point square and painted at twice
+    /// that (256 pixels), so lines stay sharp close up and there is room
+    /// for finer detail: wood fibres, chipped bricks, worn stone (suggestion
+    /// box, 2026-11-23: "make every block more finely made").
+    static let patternPoints: CGFloat = 128
+    static let patternPixels = 256
+
     private static func draw(_ pattern: SurfacePattern) -> CGImage? {
-        let size = 128
+        let size = patternPixels
         let renderer = UIGraphicsImageRenderer(size: CGSize(width: size, height: size), format: {
             let format = UIGraphicsImageRendererFormat()
             format.scale = 1
@@ -109,101 +116,307 @@ enum SurfaceTextures {
         var random = SeededRandom(seed: UInt64(pattern.rawValue.unicodeScalars.reduce(7) { $0 &* 31 &+ UInt64($1.value) }))
         let image = renderer.image { context in
             let cg = context.cgContext
-            let full = CGRect(x: 0, y: 0, width: size, height: size)
-            func grey(_ value: CGFloat, _ alpha: CGFloat = 1) -> CGColor {
-                UIColor(white: value, alpha: alpha).cgColor
-            }
-            switch pattern {
-            case .none:
-                cg.setFillColor(grey(1))
-                cg.fill(full)
-            case .grain:
-                cg.setFillColor(grey(0.93))
-                cg.fill(full)
-                // Long wavy lines along the board, and a knot.
-                for line in 0..<18 {
-                    let y = CGFloat(line) * 7.1 + CGFloat(random.next(in: 0...3))
-                    cg.setStrokeColor(grey(0.72 + CGFloat(random.next(in: 0...0.12)), 0.9))
-                    cg.setLineWidth(CGFloat(random.next(in: 0.8...2.2)))
-                    cg.move(to: CGPoint(x: 0, y: y))
-                    var x: CGFloat = 0
-                    while x < CGFloat(size) {
-                        x += 16
-                        cg.addLine(to: CGPoint(x: x, y: y + CGFloat(random.next(in: -1.6...1.6))))
-                    }
-                    cg.strokePath()
-                }
-                cg.setStrokeColor(grey(0.66))
-                cg.setLineWidth(1.5)
-                cg.strokeEllipse(in: CGRect(x: 80, y: 44, width: 14, height: 8))
-            case .speckle:
-                cg.setFillColor(grey(0.9))
-                cg.fill(full)
-                for _ in 0..<420 {
-                    let dot = CGFloat(random.next(in: 1...3.5))
-                    cg.setFillColor(grey(CGFloat(random.next(in: 0.62...1)), 0.8))
-                    cg.fillEllipse(in: CGRect(x: CGFloat(random.next(in: 0...128)), y: CGFloat(random.next(in: 0...128)),
-                                              width: dot, height: dot))
-                }
-            case .bricks:
-                cg.setFillColor(grey(0.62))
-                cg.fill(full)
-                let rows = 8
-                let height = CGFloat(size) / CGFloat(rows)
-                for row in 0..<rows {
-                    let shift: CGFloat = row % 2 == 0 ? 0 : 16
-                    var x = -32 + shift
-                    while x < CGFloat(size) {
-                        cg.setFillColor(grey(0.86 + CGFloat(random.next(in: -0.06...0.08))))
-                        cg.fill(CGRect(x: x + 1.5, y: CGFloat(row) * height + 1.5, width: 32 - 3, height: height - 3))
-                        x += 32
-                    }
-                }
-            case .blades:
-                cg.setFillColor(grey(0.82))
-                cg.fill(full)
-                for _ in 0..<520 {
-                    let x = CGFloat(random.next(in: 0...128))
-                    let y = CGFloat(random.next(in: 0...128))
-                    cg.setStrokeColor(grey(CGFloat(random.next(in: 0.7...1)), 0.9))
-                    cg.setLineWidth(1.2)
-                    cg.move(to: CGPoint(x: x, y: y))
-                    cg.addLine(to: CGPoint(x: x + CGFloat(random.next(in: -2...2)), y: y - CGFloat(random.next(in: 3...7))))
-                    cg.strokePath()
-                }
-            case .cracks:
-                cg.setFillColor(grey(0.97))
-                cg.fill(full)
-                cg.setStrokeColor(grey(0.8, 0.9))
-                cg.setLineWidth(1)
-                for _ in 0..<7 {
-                    var point = CGPoint(x: CGFloat(random.next(in: 0...128)), y: CGFloat(random.next(in: 0...128)))
-                    cg.move(to: point)
-                    for _ in 0..<5 {
-                        point.x += CGFloat(random.next(in: -18...18))
-                        point.y += CGFloat(random.next(in: -18...18))
-                        cg.addLine(to: point)
-                    }
-                    cg.strokePath()
-                }
-            case .ripples:
-                cg.setFillColor(grey(0.9))
-                cg.fill(full)
-                for line in 0..<14 {
-                    let y = CGFloat(line) * 9.3
-                    cg.setStrokeColor(grey(1, 0.8))
-                    cg.setLineWidth(2)
-                    cg.move(to: CGPoint(x: 0, y: y))
-                    var x: CGFloat = 0
-                    while x <= CGFloat(size) {
-                        cg.addLine(to: CGPoint(x: x, y: y + wave(x, over: 128, cycles: 4, shift: CGFloat(line)) * 2.5))
-                        x += 4
-                    }
-                    cg.strokePath()
-                }
-            }
+            let scale = CGFloat(size) / patternPoints
+            cg.scaleBy(x: scale, y: scale)
+            paint(pattern, in: cg, random: &random)
         }
         return image.cgImage
+    }
+
+    private static func grey(_ value: CGFloat, _ alpha: CGFloat = 1) -> CGColor {
+        UIColor(white: value, alpha: alpha).cgColor
+    }
+
+    private static func point(_ random: inout SeededRandom) -> CGPoint {
+        CGPoint(x: CGFloat(random.next(in: 0...128)), y: CGFloat(random.next(in: 0...128)))
+    }
+
+    // One function per pattern, so the compiler checks them one at a time.
+    private static func paint(_ pattern: SurfacePattern, in cg: CGContext, random: inout SeededRandom) {
+        let full = CGRect(x: 0, y: 0, width: patternPoints, height: patternPoints)
+        switch pattern {
+        case .none:
+            cg.setFillColor(grey(1))
+            cg.fill(full)
+        case .grain: paintGrain(cg, full, &random)
+        case .speckle: paintSpeckle(cg, full, &random)
+        case .bricks: paintBricks(cg, full, &random)
+        case .blades: paintBlades(cg, full, &random)
+        case .cracks: paintCracks(cg, full, &random)
+        case .ripples: paintRipples(cg, full, &random)
+        case .pebbles: paintPebbles(cg, full, &random)
+        case .brushed: paintBrushed(cg, full, &random)
+        case .shine: paintShine(cg, full, &random)
+        case .weave: paintWeave(cg, full, &random)
+        case .tubes: paintTubes(cg, full, &random)
+        }
+    }
+
+    private static func paintGrain(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.93))
+        cg.fill(full)
+        // Fine fibres between the rings, one pixel wide.
+        for _ in 0..<60 {
+            let y = CGFloat(random.next(in: 0...128))
+            cg.setStrokeColor(grey(0.82 + CGFloat(random.next(in: 0...0.08)), 0.6))
+            cg.setLineWidth(0.5)
+            let x = CGFloat(random.next(in: 0...100))
+            cg.move(to: CGPoint(x: x, y: y))
+            cg.addLine(to: CGPoint(x: x + CGFloat(random.next(in: 10...40)), y: y + CGFloat(random.next(in: -0.6...0.6))))
+            cg.strokePath()
+        }
+        // Long wavy lines along the board, and a knot.
+        for line in 0..<18 {
+            let y = CGFloat(line) * 7.1 + CGFloat(random.next(in: 0...3))
+            cg.setStrokeColor(grey(0.72 + CGFloat(random.next(in: 0...0.12)), 0.9))
+            cg.setLineWidth(CGFloat(random.next(in: 0.8...2.2)))
+            cg.move(to: CGPoint(x: 0, y: y))
+            var x: CGFloat = 0
+            while x < 128 {
+                x += 16
+                cg.addLine(to: CGPoint(x: x, y: y + CGFloat(random.next(in: -1.6...1.6))))
+            }
+            cg.strokePath()
+        }
+        // Rings round the knot.
+        for ring in 0..<3 {
+            let grow = CGFloat(ring) * 4
+            cg.setStrokeColor(grey(0.66 + CGFloat(ring) * 0.06))
+            cg.setLineWidth(ring == 0 ? 1.5 : 0.7)
+            cg.strokeEllipse(in: CGRect(x: 80 - grow, y: 44 - grow / 2, width: 14 + grow * 2, height: 8 + grow))
+        }
+        // The seam between two planks.
+        cg.setFillColor(grey(0.6, 0.8))
+        cg.fill(CGRect(x: 0, y: 63.5, width: 128, height: 1))
+    }
+
+    private static func paintSpeckle(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.9))
+        cg.fill(full)
+        // Soft patches of lighter and darker stone under the grit.
+        for _ in 0..<14 {
+            let spot = point(&random)
+            let wide = CGFloat(random.next(in: 14...34))
+            cg.setFillColor(grey(CGFloat(random.next(in: 0.8...1)), 0.35))
+            cg.fillEllipse(in: CGRect(x: spot.x - wide / 2, y: spot.y - wide / 3, width: wide, height: wide * 0.66))
+        }
+        for _ in 0..<420 {
+            let dot = CGFloat(random.next(in: 1...3.5))
+            let spot = point(&random)
+            cg.setFillColor(grey(CGFloat(random.next(in: 0.62...1)), 0.8))
+            cg.fillEllipse(in: CGRect(x: spot.x, y: spot.y, width: dot, height: dot))
+        }
+        // Fine grit, a pixel each.
+        for _ in 0..<500 {
+            let spot = point(&random)
+            cg.setFillColor(grey(CGFloat(random.next(in: 0.55...0.85)), 0.7))
+            cg.fill(CGRect(x: spot.x, y: spot.y, width: 0.5, height: 0.5))
+        }
+    }
+
+    private static func paintBricks(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.62))
+        cg.fill(full)
+        let rows = 8
+        let height: CGFloat = 128 / CGFloat(rows)
+        for row in 0..<rows {
+            let shift: CGFloat = row % 2 == 0 ? 0 : 16
+            var x = -32 + shift
+            while x < 128 {
+                let brick = CGRect(x: x + 1.5, y: CGFloat(row) * height + 1.5, width: 32 - 3, height: height - 3)
+                cg.setFillColor(grey(0.86 + CGFloat(random.next(in: -0.06...0.08))))
+                cg.fill(brick)
+                // Light along the top, shade along the bottom: each brick
+                // stands out of the mortar.
+                cg.setFillColor(grey(1, 0.35))
+                cg.fill(CGRect(x: brick.minX, y: brick.minY, width: brick.width, height: 1))
+                cg.setFillColor(grey(0.5, 0.35))
+                cg.fill(CGRect(x: brick.minX, y: brick.maxY - 1, width: brick.width, height: 1))
+                // A few pits in the clay.
+                for _ in 0..<3 {
+                    cg.setFillColor(grey(0.7, 0.6))
+                    let pit = CGFloat(random.next(in: 0.6...1.4))
+                    cg.fillEllipse(in: CGRect(x: brick.minX + CGFloat(random.next(in: 2...26)),
+                                              y: brick.minY + CGFloat(random.next(in: 2...10)), width: pit, height: pit))
+                }
+                x += 32
+            }
+        }
+    }
+
+    private static func paintBlades(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.82))
+        cg.fill(full)
+        // Darker earth between the tufts.
+        for _ in 0..<40 {
+            let spot = point(&random)
+            cg.setFillColor(grey(0.7, 0.35))
+            cg.fillEllipse(in: CGRect(x: spot.x, y: spot.y, width: 6, height: 3))
+        }
+        for _ in 0..<520 {
+            let spot = point(&random)
+            cg.setStrokeColor(grey(CGFloat(random.next(in: 0.7...1)), 0.9))
+            cg.setLineWidth(1.2)
+            cg.move(to: spot)
+            cg.addLine(to: CGPoint(x: spot.x + CGFloat(random.next(in: -2...2)), y: spot.y - CGFloat(random.next(in: 3...7))))
+            cg.strokePath()
+        }
+        // Thin blades in front.
+        for _ in 0..<300 {
+            let spot = point(&random)
+            cg.setStrokeColor(grey(CGFloat(random.next(in: 0.85...1)), 0.9))
+            cg.setLineWidth(0.5)
+            cg.move(to: spot)
+            cg.addLine(to: CGPoint(x: spot.x + CGFloat(random.next(in: -1.5...1.5)), y: spot.y - CGFloat(random.next(in: 2...5))))
+            cg.strokePath()
+        }
+    }
+
+    private static func paintCracks(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.97))
+        cg.fill(full)
+        // Tiny bubbles caught in the ice.
+        for _ in 0..<40 {
+            let spot = point(&random)
+            let size = CGFloat(random.next(in: 0.8...2.4))
+            cg.setStrokeColor(grey(0.86, 0.8))
+            cg.setLineWidth(0.5)
+            cg.strokeEllipse(in: CGRect(x: spot.x, y: spot.y, width: size, height: size))
+        }
+        cg.setStrokeColor(grey(0.8, 0.9))
+        cg.setLineWidth(1)
+        for _ in 0..<7 {
+            var spot = point(&random)
+            cg.move(to: spot)
+            for _ in 0..<5 {
+                spot.x += CGFloat(random.next(in: -18...18))
+                spot.y += CGFloat(random.next(in: -18...18))
+                cg.addLine(to: spot)
+            }
+            cg.strokePath()
+        }
+    }
+
+    private static func paintRipples(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.9))
+        cg.fill(full)
+        for line in 0..<14 {
+            let y = CGFloat(line) * 9.3
+            cg.setStrokeColor(grey(1, 0.8))
+            cg.setLineWidth(2)
+            cg.move(to: CGPoint(x: 0, y: y))
+            var x: CGFloat = 0
+            while x <= 128 {
+                cg.addLine(to: CGPoint(x: x, y: y + wave(x, over: 128, cycles: 4, shift: CGFloat(line)) * 2.5))
+                x += 4
+            }
+            cg.strokePath()
+        }
+        // Glints of light on the water.
+        for _ in 0..<30 {
+            let spot = point(&random)
+            cg.setFillColor(grey(1, 0.9))
+            cg.fill(CGRect(x: spot.x, y: spot.y, width: CGFloat(random.next(in: 1.5...4)), height: 0.5))
+        }
+    }
+
+    /// Plastic: smooth, with the faint dimples of a moulded toy brick.
+    private static func paintPebbles(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.96))
+        cg.fill(full)
+        for _ in 0..<260 {
+            let spot = point(&random)
+            let size = CGFloat(random.next(in: 0.8...2))
+            cg.setFillColor(grey(CGFloat(random.next(in: 0.88...0.93)), 0.8))
+            cg.fillEllipse(in: CGRect(x: spot.x, y: spot.y, width: size, height: size))
+        }
+        // A light rim where the tiles meet, like the edge of a moulding.
+        cg.setFillColor(grey(1))
+        cg.fill(CGRect(x: 0, y: 0, width: 128, height: 1))
+        cg.fill(CGRect(x: 0, y: 0, width: 1, height: 128))
+        cg.setFillColor(grey(0.86))
+        cg.fill(CGRect(x: 0, y: 127, width: 128, height: 1))
+        cg.fill(CGRect(x: 127, y: 0, width: 1, height: 128))
+    }
+
+    /// Metal: brushed lines, a panel seam and four rivets.
+    private static func paintBrushed(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.9))
+        cg.fill(full)
+        for _ in 0..<160 {
+            let y = CGFloat(random.next(in: 0...128))
+            cg.setFillColor(grey(CGFloat(random.next(in: 0.8...1)), 0.7))
+            cg.fill(CGRect(x: 0, y: y, width: 128, height: 0.5))
+        }
+        cg.setFillColor(grey(0.62))
+        cg.fill(CGRect(x: 0, y: 0, width: 128, height: 1))
+        cg.fill(CGRect(x: 0, y: 0, width: 1, height: 128))
+        cg.setFillColor(grey(1))
+        cg.fill(CGRect(x: 0, y: 1, width: 128, height: 0.5))
+        for corner in [CGPoint(x: 6, y: 6), CGPoint(x: 118, y: 6), CGPoint(x: 6, y: 118), CGPoint(x: 118, y: 118)] {
+            cg.setFillColor(grey(0.68))
+            cg.fillEllipse(in: CGRect(x: corner.x, y: corner.y, width: 4, height: 4))
+            cg.setFillColor(grey(1))
+            cg.fillEllipse(in: CGRect(x: corner.x + 0.8, y: corner.y + 0.8, width: 1.6, height: 1.6))
+        }
+    }
+
+    /// Glass: two streaks of shine across the pane and a thin frame.
+    private static func paintShine(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.88))
+        cg.fill(full)
+        for (start, width) in [(CGFloat(20), CGFloat(10)), (CGFloat(38), CGFloat(4))] {
+            let path = CGMutablePath()
+            path.move(to: CGPoint(x: start, y: 128))
+            path.addLine(to: CGPoint(x: start + width, y: 128))
+            path.addLine(to: CGPoint(x: start + width + 40, y: 0))
+            path.addLine(to: CGPoint(x: start + 40, y: 0))
+            path.closeSubpath()
+            cg.addPath(path)
+            cg.setFillColor(grey(1, 0.9))
+            cg.fillPath()
+        }
+        cg.setStrokeColor(grey(0.7))
+        cg.setLineWidth(2)
+        cg.stroke(full.insetBy(dx: 1, dy: 1))
+    }
+
+    /// Matte: a soft cloth weave.
+    private static func paintWeave(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.92))
+        cg.fill(full)
+        let step: CGFloat = 4
+        var row: CGFloat = 0
+        while row < 128 {
+            var column: CGFloat = 0
+            while column < 128 {
+                let across = Int(row / step + column / step) % 2 == 0
+                cg.setFillColor(grey(across ? 0.86 : 0.97, 0.9))
+                cg.fill(CGRect(x: column + 0.25, y: row + 0.25, width: step - 0.5, height: step - 0.5))
+                column += step
+            }
+            row += step
+        }
+        for _ in 0..<80 {
+            let spot = point(&random)
+            cg.setFillColor(grey(0.8, 0.5))
+            cg.fill(CGRect(x: spot.x, y: spot.y, width: 0.5, height: 0.5))
+        }
+    }
+
+    /// Neon: glowing tubes, brightest in the middle.
+    private static func paintTubes(_ cg: CGContext, _ full: CGRect, _ random: inout SeededRandom) {
+        cg.setFillColor(grey(0.6))
+        cg.fill(full)
+        for tube in 0..<4 {
+            let y = CGFloat(tube) * 32 + 8
+            cg.setFillColor(grey(0.8))
+            cg.fill(CGRect(x: 0, y: y, width: 128, height: 16))
+            cg.setFillColor(grey(0.92))
+            cg.fill(CGRect(x: 0, y: y + 4, width: 128, height: 8))
+            cg.setFillColor(grey(1))
+            cg.fill(CGRect(x: 0, y: y + 6.5, width: 128, height: 3))
+        }
     }
 
     // MARK: Pictures from the world

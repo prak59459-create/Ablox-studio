@@ -277,7 +277,8 @@ public struct ColorPalette: Sendable, Equatable {
 public extension RenderMerging {
     /// Whether a block's colour can come from the palette: a plain material
     /// (no pattern drawn on it) and nothing else drawn on it either.
-    static func usesPalette(_ block: BlockData, marked: Bool) -> Bool {
-        block.material.pattern == .none && !marked && block.imageID == nil
+    /// With patterns on every material, no material is plain.
+    static func usesPalette(_ block: BlockData, marked: Bool, patternsOnEveryMaterial: Bool = false) -> Bool {
+        block.material.pattern(onEveryMaterial: patternsOnEveryMaterial) == .none && !marked && block.imageID == nil
     }
 }

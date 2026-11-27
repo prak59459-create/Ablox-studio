@@ -112,6 +112,7 @@ public struct GameViewport: UIViewRepresentable {
         // Before any part is built: dangers and goals marked, or not, for
         // this whole game.
         BlockEntityFactory.marksMeaning = preferences.markMeaning
+        BlockEntityFactory.patternsOnEveryMaterial = preferences.patternsOnEveryMaterial
 
         context.coordinator.attach(to: view)
         context.coordinator.applyColourVision(preferences.colourVision)
@@ -285,6 +286,14 @@ public struct GameViewport: UIViewRepresentable {
         /// moving, the camera and sky, the words and names, the rest.
         private var sectionSeconds = [Double](repeating: 0, count: 5)
         private var sectionMark: Double = 0
+        /// The same, for the frame-rate counter's second line, over the
+        /// half second it shows (`FrameSections`).
+        private var labelSectionSeconds = [Double](repeating: 0, count: FrameSections.count)
+        private var labelFrames = 0
+        private var labelScreenUpdates = 0
+        /// The parts of a frame are timed for the launch check's run, or
+        /// while the frame-rate counter shows.
+        private var timesSections: Bool { reportsFrameRate || fpsLabel?.isHidden == false }
         /// The same view drawn merged twice and then part by part, with
         /// nothing moving, to show they look the same (`runBenchmarkPhases`).
         private var mergedLook: [UInt8]?
@@ -703,15 +712,17 @@ public struct GameViewport: UIViewRepresentable {
         }
 
         private func tick(deltaTime: Float) {
-            let started = reportsFrameRate ? CACurrentMediaTime() : 0
+            let timing = timesSections
+            let started = timing ? CACurrentMediaTime() : 0
             defer {
-                if reportsFrameRate {
+                if timing {
                     endSection(4)
-                    noteTickTime(CACurrentMediaTime() - started)
+                    labelFrames += 1
                 }
+                if reportsFrameRate { noteTickTime(CACurrentMediaTime() - started) }
             }
+            if timing { sectionMark = started }
             if reportsFrameRate {
-                sectionMark = started
                 runBenchmarkPhases()
                 if holdsStillForLooks {
                     // Nothing moves while the pictures are taken: meshes are
@@ -942,6 +953,7 @@ public struct GameViewport: UIViewRepresentable {
         /// Counted for the frame-rate run.
         func noteSwiftUIUpdate() {
             if reportsFrameRate { swiftUIUpdates += 1 }
+            labelScreenUpdates += 1
         }
 
         /// Measures how long the main thread is awake: between waking and
@@ -1031,11 +1043,19 @@ public struct GameViewport: UIViewRepresentable {
             }
             fpsClock += frameTime
             if fpsClock >= 0.5, let fpsLabel, !fpsLabel.isHidden {
+                let duration = Double(fpsClock)
                 fpsClock = 0
                 let fps = Int(governor.framesPerSecond.rounded())
                 let level = appliedProfile?.level ?? governor.level
                 var text = "\(fps) fps · \(level.displayName)"
                 if graphicsQuality == .auto { text += " (" + GraphicsQuality.auto.displayName + ")" }
+                // Which part of the frame is slow, and how often the game
+                // screen was redrawn: on a real iPad, playing and once out.
+                text += "\n" + FrameSections.line(seconds: labelSectionSeconds, frames: labelFrames,
+                                                  screenUpdates: labelScreenUpdates, over: duration)
+                labelSectionSeconds = [Double](repeating: 0, count: FrameSections.count)
+                labelFrames = 0
+                labelScreenUpdates = 0
                 fpsLabel.text = text
                 fpsLabel.textColor = fps >= Int(FrameRateGovernor.minimumFPS) ? .white : UIColor(red: 1, green: 0.55, blue: 0.5, alpha: 1)
             }
@@ -1181,9 +1201,10 @@ public struct GameViewport: UIViewRepresentable {
 
         /// The run's report: time since the last mark goes to `section`.
         private func endSection(_ section: Int) {
-            guard reportsFrameRate else { return }
+            guard timesSections, sectionMark > 0 else { return }
             let now = CACurrentMediaTime()
             sectionSeconds[section] += now - sectionMark
+            labelSectionSeconds[section] += now - sectionMark
             sectionMark = now
         }
 
@@ -1230,6 +1251,9 @@ public struct GameViewport: UIViewRepresentable {
                 label.textColor = .white
                 label.backgroundColor = UIColor.black.withAlphaComponent(0.45)
                 label.textAlignment = .center
+                label.numberOfLines = 2
+                label.adjustsFontSizeToFitWidth = true
+                label.minimumScaleFactor = 0.7
                 label.layer.cornerRadius = 6
                 label.clipsToBounds = true
                 label.text = "… fps"
@@ -1238,8 +1262,8 @@ public struct GameViewport: UIViewRepresentable {
                 NSLayoutConstraint.activate([
                     label.topAnchor.constraint(equalTo: view.safeAreaLayoutGuide.topAnchor, constant: 2),
                     label.centerXAnchor.constraint(equalTo: view.centerXAnchor),
-                    label.widthAnchor.constraint(equalToConstant: 170),
-                    label.heightAnchor.constraint(equalToConstant: 18)
+                    label.widthAnchor.constraint(equalToConstant: 260),
+                    label.heightAnchor.constraint(equalToConstant: 32)
                 ])
                 fpsLabel = label
             }

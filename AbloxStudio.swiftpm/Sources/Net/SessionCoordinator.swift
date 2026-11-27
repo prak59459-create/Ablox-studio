@@ -1057,7 +1057,11 @@ public final class SessionCoordinator: ObservableObject {
             case let .script(.store(data)):
                 keep(data)
             case let .script(effect):
-                scripted.apply(effect)
+                // Only a real change is published: each one redraws the
+                // whole game screen (suggestion box, 2026-11-23).
+                var next = scripted
+                next.apply(effect)
+                if next != scripted { scripted = next }
             default:
                 break
             }

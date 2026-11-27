@@ -1106,7 +1106,14 @@ extension GameRuntime: ScriptObjectResolver {
             if owner.ui[element.id] == nil, globalUI[element.id] == nil, owner.ui.count + globalUI.count >= limit {
                 throw ScriptError(line: line, kind: .limit, message: L("Too many things on the screen (the limit is {}).", limit))
             }
+            // The same item again (a script that sets a warning every
+            // tick) is held back: each one makes the iPad redraw its whole
+            // game screen, which made Last Survivor Games heavy while
+            // playing and light once out (suggestion box, 2026-11-23).
+            let unchanged = owner.ui[element.id] == element && globalUI[element.id] == nil
             owner.ui[element.id] = element
+            guard ScreenResend.shouldSend(changed: !unchanged, lastSent: owner.screenSentAt[element.id], now: clock) else { return }
+            owner.screenSentAt[element.id] = clock
             send(owner, .script(.ui(element)))
         } else {
             if globalUI[element.id] == nil {
@@ -1116,7 +1123,10 @@ extension GameRuntime: ScriptObjectResolver {
                 }
                 globalUIOrder.append(element.id)
             }
+            let unchanged = globalUI[element.id] == element
             globalUI[element.id] = element
+            guard ScreenResend.shouldSend(changed: !unchanged, lastSent: globalScreenSentAt[element.id], now: clock) else { return }
+            globalScreenSentAt[element.id] = clock
             pending.append(broadcast(.script(.ui(element))))
         }
     }
@@ -1135,13 +1145,38 @@ extension GameRuntime: ScriptObjectResolver {
             }
             return found
         }
+        // Taking away what is not there (every tick, for everyone) is held
+        // back the same way as showing the same item again.
+        func isShown(in elements: [String: UIElement]) -> Bool {
+            elements[id] != nil || elements.values.contains { $0.parent == id }
+        }
+        let key = "-" + id
         if let owner {
-            for doomed in descendants(of: id, in: owner.ui) { owner.ui[doomed] = nil }
+            let present = isShown(in: owner.ui) || isShown(in: globalUI)
+            for doomed in descendants(of: id, in: owner.ui) {
+                owner.ui[doomed] = nil
+                owner.screenSentAt[doomed] = nil
+            }
+            guard ScreenResend.shouldSend(changed: present, lastSent: owner.screenSentAt[key], now: clock) else { return }
+            owner.screenSentAt[key] = clock
             send(owner, .script(.removeUI(id: id)))
         } else {
+            let present = isShown(in: globalUI) || states.values.contains { isShown(in: $0.ui) }
             let doomed = descendants(of: id, in: globalUI)
-            for gone in doomed { globalUI[gone] = nil }
+            for gone in doomed {
+                globalUI[gone] = nil
+                globalScreenSentAt[gone] = nil
+            }
             globalUIOrder.removeAll { doomed.contains($0) }
+            // Everyone's own item of that name goes too, on their iPads.
+            for state in states.values {
+                for gone in descendants(of: id, in: state.ui) {
+                    state.ui[gone] = nil
+                    state.screenSentAt[gone] = nil
+                }
+            }
+            guard ScreenResend.shouldSend(changed: present, lastSent: globalScreenSentAt[key], now: clock) else { return }
+            globalScreenSentAt[key] = clock
             pending.append(broadcast(.script(.removeUI(id: id))))
         }
     }
@@ -1149,6 +1184,7 @@ extension GameRuntime: ScriptObjectResolver {
     private func clearUI(owner: PlayerState?) {
         if let owner {
             owner.ui.removeAll()
+            owner.screenSentAt.removeAll()
             // The client clears the lot, so what everyone sees is put back.
             send(owner, .script(.clearUI))
             for id in globalUIOrder {
@@ -1157,7 +1193,11 @@ extension GameRuntime: ScriptObjectResolver {
         } else {
             globalUI.removeAll()
             globalUIOrder.removeAll()
-            for state in states.values { state.ui.removeAll() }
+            globalScreenSentAt.removeAll()
+            for state in states.values {
+                state.ui.removeAll()
+                state.screenSentAt.removeAll()
+            }
             pending.append(broadcast(.script(.clearUI)))
         }
     }

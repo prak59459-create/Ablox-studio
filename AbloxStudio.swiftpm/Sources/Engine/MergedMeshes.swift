@@ -250,7 +250,8 @@ final class StillPartBaker {
         let key: GroupKey
         let material: RealityKit.Material
         var paletteKind: MaterialKind?
-        if !paletteFailed, RenderMerging.usesPalette(block, marked: BlockEntityFactory.isMarked(block)),
+        if !paletteFailed, RenderMerging.usesPalette(block, marked: BlockEntityFactory.isMarked(block),
+                                                      patternsOnEveryMaterial: BlockEntityFactory.patternsOnEveryMaterial),
            palette.slot(for: block.color) != nil {
             // Any plain colour: one mesh per kind of material, its colours
             // read from the palette.

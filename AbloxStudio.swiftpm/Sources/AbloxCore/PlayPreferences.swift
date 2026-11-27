@@ -59,6 +59,11 @@ public struct PlayPreferences: Codable, Hashable, Sendable {
     /// Off from 8.5, as asked from the suggestion box: the plain blocky
     /// characters, and the detail goes into the worlds instead.
     public var detailedAvatars = false
+    /// Settings → Graphics: plastic, metal, glass, matte and neon drawn
+    /// with a pattern too, like wood and brick (suggestion box, 2026-11-23).
+    /// Off at first: plain parts of many colours share one mesh, patterned
+    /// ones one per colour, which is more for an iPad to draw.
+    public var patternsOnEveryMaterial = false
     /// Degrees added to (or taken from) the camera's field of view. Wider
     /// sits better with people who feel sick in games.
     public var fieldOfViewBoost: Float = 0
@@ -148,6 +153,7 @@ public struct PlayPreferences: Codable, Hashable, Sendable {
         cameraShake = try c.decodeIfPresent(Bool.self, forKey: .cameraShake) ?? d.cameraShake
         realMode = (try? c.decodeIfPresent(Bool.self, forKey: .realMode)) ?? d.realMode
         detailedAvatars = (try? c.decodeIfPresent(Bool.self, forKey: .detailedAvatars)) ?? d.detailedAvatars
+        patternsOnEveryMaterial = (try? c.decodeIfPresent(Bool.self, forKey: .patternsOnEveryMaterial)) ?? d.patternsOnEveryMaterial
         fieldOfViewBoost = try c.decodeIfPresent(Float.self, forKey: .fieldOfViewBoost) ?? d.fieldOfViewBoost
         hapticStrength = (try? c.decodeIfPresent(HapticStrength.self, forKey: .hapticStrength)) ?? d.hapticStrength
         warmScreen = try c.decodeIfPresent(Bool.self, forKey: .warmScreen) ?? d.warmScreen

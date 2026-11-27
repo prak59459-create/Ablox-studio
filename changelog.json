@@ -2,6 +2,21 @@
   "app": "Ablox Studio",
   "releases": [
     {
+      "version": "7.9",
+      "build": 70,
+      "date": "2026-11-27",
+      "notes": {
+        "en": [
+          "Sync core (Ablox 9.1): test play sends the same screen item only when it changes, so a script that sets one every frame no longer slows the game screen",
+          "Wood, stone, brick, grass, ice and water are drawn in finer detail; the frame-rate counter shows how long each part of a frame takes"
+        ],
+        "ja": [
+          "共通部分を Ablox 9.1 に：テストプレイで、同じ 画面の 表示は 変わった ときだけ 送ります。毎フレーム 表示を 出す スクリプトでも 重く なりません",
+          "木・石・レンガ・草・氷・水を もっと こまかく 描きます。フレームレートの 表示に フレームの 各部分の 時間も 出ます"
+        ]
+      }
+    },
+    {
       "version": "7.8",
       "build": 69,
       "date": "2026-10-22",

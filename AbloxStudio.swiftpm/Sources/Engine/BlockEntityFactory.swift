@@ -118,6 +118,28 @@ public enum BlockEntityFactory {
         return (AnyHashable(made.key), made.material)
     }
 
+    private static var _patternsOnEveryMaterial = false
+    /// Settings → Graphics → "Patterns on every material": plastic, metal,
+    /// glass, matte and neon get a pattern too, for parts built from now on.
+    public static var patternsOnEveryMaterial: Bool {
+        get {
+            cacheLock.lock()
+            defer { cacheLock.unlock() }
+            return _patternsOnEveryMaterial
+        }
+        set {
+            cacheLock.lock()
+            if _patternsOnEveryMaterial != newValue { materialCache.removeAll() }
+            _patternsOnEveryMaterial = newValue
+            cacheLock.unlock()
+        }
+    }
+
+    /// The pattern drawn on the block, with the setting as it is now.
+    public static func pattern(for block: BlockData) -> SurfacePattern {
+        block.material.pattern(onEveryMaterial: patternsOnEveryMaterial)
+    }
+
     /// Whether what the block does is drawn on it (Settings → Colour vision).
     public static func isMarked(_ block: BlockData) -> Bool {
         marksMeaning && MeaningMark.mark(for: block.behavior) != nil
@@ -126,14 +148,15 @@ public enum BlockEntityFactory {
     /// How many times a block's pattern repeats across it.
     public static func textureRepeats(for block: BlockData) -> Float {
         let marked = marksMeaning && MeaningMark.mark(for: block.behavior) != nil
-        return Float(tileCount(for: block, marked: marked))
+        return Float(tileCount(for: block, marked: marked, pattern: pattern(for: block)))
     }
 
     private static func material(for block: BlockData, picture: WorldImage?, merged: Bool) -> (key: MaterialKey, material: RealityKit.Material) {
         let alpha: Float = block.color.a * block.material.alphaScale
         // Read before the cache lock: `marksMeaning` takes the same lock.
         let mark: MeaningMark? = picture == nil && marksMeaning ? MeaningMark.mark(for: block.behavior) : nil
-        let tiles: UInt8 = merged ? 1 : tileCount(for: block, marked: mark != nil)
+        let pattern = self.pattern(for: block)
+        let tiles: UInt8 = merged ? 1 : tileCount(for: block, marked: mark != nil, pattern: pattern)
         let key = MaterialKey(r: byte(block.color.r), g: byte(block.color.g), b: byte(block.color.b), a: byte(alpha),
                               kind: block.material, tiles: tiles, picture: picture?.id, mark: mark)
 
@@ -141,7 +164,7 @@ public enum BlockEntityFactory {
         defer { cacheLock.unlock() }
         if let cached = materialCache[key] { return (key, cached) }
 
-        let made = makeMaterial(for: block, alpha: alpha, tiles: tiles, picture: picture, mark: mark)
+        let made = makeMaterial(for: block, alpha: alpha, tiles: tiles, picture: picture, mark: mark, pattern: pattern)
         // A script recolouring blocks every tick could otherwise grow this
         // forever; a few thousand colours is far more than any world uses.
         if materialCache.count > 4096 { materialCache.removeAll() }
@@ -157,8 +180,8 @@ public enum BlockEntityFactory {
 
     /// A pattern repeats about every two metres, so a long wall has many
     /// bricks rather than a few stretched ones.
-    private static func tileCount(for block: BlockData, marked: Bool) -> UInt8 {
-        guard block.material.pattern != .none || marked else { return 1 }
+    private static func tileCount(for block: BlockData, marked: Bool, pattern: SurfacePattern) -> UInt8 {
+        guard pattern != .none || marked else { return 1 }
         let span: Float = Swift.max(block.scale.x, block.scale.z, block.scale.y * 0.5)
         let halved: Float = (span.isFinite ? span : 1) / 2
         return UInt8(Swift.max(1, Swift.min(24, halved)).rounded())
@@ -168,7 +191,7 @@ public enum BlockEntityFactory {
     // them one at a time; as one function this was among the slowest things
     // in the app to compile.
     private static func makeMaterial(for block: BlockData, alpha: Float, tiles: UInt8,
-                                     picture: WorldImage?, mark: MeaningMark?) -> RealityKit.Material {
+                                     picture: WorldImage?, mark: MeaningMark?, pattern: SurfacePattern) -> RealityKit.Material {
         let tint = UIColor(
             red: CGFloat(block.color.r),
             green: CGFloat(block.color.g),
@@ -181,8 +204,10 @@ public enum BlockEntityFactory {
         if let mark, let texture = SurfaceTextures.texture(for: mark) {
             return markedMaterial(texture, block: block, tint: tint, alpha: alpha, tiles: tiles)
         }
-        if !block.material.isUnlit, block.material.pattern != .none,
-           let texture = SurfaceTextures.texture(for: block.material.pattern) {
+        if pattern != .none, let texture = SurfaceTextures.texture(for: pattern) {
+            if block.material.isUnlit {
+                return glowingPatternMaterial(texture, block: block, tint: tint, alpha: alpha, tiles: tiles)
+            }
             return patternMaterial(texture, block: block, tint: tint, alpha: alpha, tiles: tiles)
         }
         if block.material.isUnlit {
@@ -232,6 +257,24 @@ public enum BlockEntityFactory {
         let repeating = MaterialParameters.Texture(texture, sampler: SurfaceTextures.repeatingSampler)
         var material = PhysicallyBasedMaterial()
         material.baseColor = .init(tint: tint.withAlphaComponent(1), texture: repeating)
+        material.roughness = .init(floatLiteral: block.material.roughness)
+        // Metal stays shiny with its brushed lines on.
+        material.metallic = .init(floatLiteral: block.material.isMetallic ? 1.0 : 0.0)
+        material.textureCoordinateTransform = .init(offset: .zero, scale: SIMD2<Float>(repeating: Float(tiles)), rotation: 0)
+        if alpha < 0.999 { material.blending = .transparent(opacity: .init(floatLiteral: alpha)) }
+        return material
+    }
+
+    /// Neon with its tubes drawn on: it glows in its own colour, as a
+    /// neon part marked by Colour vision does.
+    private static func glowingPatternMaterial(_ texture: TextureResource, block: BlockData, tint: UIColor,
+                                               alpha: Float, tiles: UInt8) -> RealityKit.Material {
+        let solid: UIColor = tint.withAlphaComponent(1)
+        let repeating = MaterialParameters.Texture(texture, sampler: SurfaceTextures.repeatingSampler)
+        var material = PhysicallyBasedMaterial()
+        material.baseColor = .init(tint: solid, texture: repeating)
+        material.emissiveColor = .init(color: solid, texture: repeating)
+        material.emissiveIntensity = 1
         material.roughness = .init(floatLiteral: block.material.roughness)
         material.metallic = .init(floatLiteral: 0)
         material.textureCoordinateTransform = .init(offset: .zero, scale: SIMD2<Float>(repeating: Float(tiles)), rotation: 0)

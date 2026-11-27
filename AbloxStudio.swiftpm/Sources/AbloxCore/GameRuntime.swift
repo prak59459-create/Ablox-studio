@@ -136,6 +136,7 @@ public final class GameRuntime {
     var nextTimerID = 1
     var weapons: [String: WeaponSpec] = WeaponSpec.presets
     var globalUI: [String: UIElement] = [:]
+    var globalScreenSentAt: [String: Double] = [:]
     var globalUIOrder: [String] = []
     var lastTouch: [TouchKey: Double] = [:]
     var random: ScriptRandom
@@ -450,6 +451,7 @@ public final class GameRuntime {
         timers.removeAll()
         globalUI.removeAll()
         globalUIOrder.removeAll()
+        globalScreenSentAt.removeAll()
         lastTouch.removeAll()
         deferredUpdates.removeAll()
         travels.removeAll()
@@ -1090,6 +1092,10 @@ extension GameRuntime {
         var isHidden = false
         /// This player's own screen elements, by id.
         var ui: [String: UIElement] = [:]
+        /// When each screen item was last sent to this iPad (and, under
+        /// "-" and the id, last removed), so the same one again is held
+        /// back for a while (`ScreenResend`).
+        var screenSentAt: [String: Double] = [:]
         /// Values the script stored on the character: `p.kills = 3`.
         var custom: [String: ScriptValue] = [:]
         /// What this player has saved in this world, once it has arrived from
@@ -1148,6 +1154,7 @@ extension GameRuntime {
             profile = originalProfile
             name = originalProfile.displayName
             ui.removeAll()
+            screenSentAt.removeAll()
             custom.removeAll()
             items.removeAll()
             dialog = nil

@@ -92,10 +92,29 @@ public enum MaterialKind: String, Codable, CaseIterable, Sendable, ComparedByCas
         case .water: return .ripples
         }
     }
+
+    /// The pattern drawn when Settings → Graphics → "Patterns on every
+    /// material" is on (suggestion box, 2026-11-23): the plain materials get
+    /// one too — fine bumps on plastic, brushed lines on metal, shine on
+    /// glass, a weave on matte, tubes on neon. The natural ones keep theirs.
+    /// Only the drawing changes: a world looks the same to every other iPad.
+    public func pattern(onEveryMaterial: Bool) -> SurfacePattern {
+        guard onEveryMaterial else { return pattern }
+        switch self {
+        case .plastic: return .pebbles
+        case .metal: return .brushed
+        case .glass: return .shine
+        case .matte: return .weave
+        case .neon: return .tubes
+        default: return pattern
+        }
+    }
 }
 
 /// Patterns made on the iPad for the natural materials, so a world carries
 /// no image files.
-public enum SurfacePattern: String, Sendable {
+public enum SurfacePattern: String, Sendable, CaseIterable {
     case none, grain, speckle, bricks, blades, cracks, ripples
+    /// For the plain materials, only with "Patterns on every material".
+    case pebbles, brushed, shine, weave, tubes
 }

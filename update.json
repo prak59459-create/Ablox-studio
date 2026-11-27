@@ -1,16 +1,18 @@
 {
   "app": "Ablox Studio",
-  "version": "7.8",
-  "build": 69,
+  "version": "7.9",
+  "build": 70,
   "protocol": 8,
-  "date": "2026-10-22",
+  "date": "2026-11-27",
   "package": "AbloxStudio.swiftpm",
   "notes": {
     "en": [
-      "Test play is lighter with a crowd: positions of many people are found straight away, a test played alone no longer packs everyone's movement for nobody, and name tags take less work each frame"
+      "Sync core (Ablox 9.1): test play sends the same screen item only when it changes, so a script that sets one every frame no longer slows the game screen",
+      "Wood, stone, brick, grass, ice and water are drawn in finer detail; the frame-rate counter shows how long each part of a frame takes"
     ],
     "ja": [
-      "テストプレイで 人が 多い ときを 軽く しました。たくさんの 人の 位置を すぐ 見つけ、ひとりで ためす ときは だれも 受け取らない 動きを つめるのを やめ、名前の 計算も へらしました"
+      "共通部分を Ablox 9.1 に：テストプレイで、同じ 画面の 表示は 変わった ときだけ 送ります。毎フレーム 表示を 出す スクリプトでも 重く なりません",
+      "木・石・レンガ・草・氷・水を もっと こまかく 描きます。フレームレートの 表示に フレームの 各部分の 時間も 出ます"
     ]
   }
 }
